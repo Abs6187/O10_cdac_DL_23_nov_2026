@@ -9,12 +9,18 @@
 * C) $dw$ has shape $(64, 64)$ due to outer-product contraction
 * D) It raises a `ValueError` because $X^T$ has shape $(10, 64)$ and $dz$ has shape $(64, 32)$
 
+> **Answer:** **A** — $X^T$ has shape $(10, 64)$ and $dz$ has shape $(64, 32)$, so `X.T @ dz` (or `np.dot(X.T, dz)`) produces shape $(10, 32)$, matching $W \in \mathbb{R}^{10 \times 32}$.
+> **Example:** With $X^T$ of shape `(10, 64)` and $dz$ of shape `(64, 32)`, `X.T @ dz` produces `(10, 32)`, matching $W$ of shape `(10, 32)`.
+
 **Q2.** You implement a 2-layer neural network in NumPy with row-wise samples $X \in \mathbb{R}^{m \times d}$, $W_1 \in \mathbb{R}^{d \times h}$, $b_1 \in \mathbb{R}^{1 \times h}$, $W_2 \in \mathbb{R}^{h \times 1}$, and $b_2 \in \mathbb{R}^{1 \times 1}$. In the backward pass, you write `dW1 = X @ dZ1` instead of `X.T @ dZ1`. When does this bug avoid a `ValueError` and silently corrupt training?
 
 * A) Whenever $m = d$ (number of training examples equals input feature count)
 * B) Whenever $h = 1$ (single hidden neuron)
 * C) Whenever $m$ is a multiple of $h$
 * D) Never; NumPy always blocks `X @ dZ1` when $d \ne h$
+
+> **Answer:** **A** — `X` has shape $(m, d)$ and `dZ1` has shape $(m, h)$. The inner dimensions of `X @ dZ1` are $d$ and $m$; if $m = d$, `X @ dZ1` has shape $(m, h)$ instead of $(d, h)$ and runs without a shape error while computing the wrong product.
+> **Example:** If `X` is `(10, 10)` ($m = d = 10$) and `dZ1` is `(10, 32)`, `X @ dZ1` outputs `(10, 32)` with no error—yet multiplies the wrong axes.
 
 **Q3.** During a training step for a binary classifier with sigmoid output $A \in \mathbb{R}^{m \times 1}$ and Binary Cross-Entropy loss, a developer accidentally computes the gradient with respect to the pre-activation $Z$ as `dZ = (A - Y) * (A * (1 - A))`—multiplying by the sigmoid derivative a second time. What is the consequence?
 
@@ -23,6 +29,9 @@
 * C) It doubles the learning rate $\alpha$ automatically
 * D) It turns `dZ` into an array of ones
 
+> **Answer:** **B** — With sigmoid + BCE, $\frac{\partial \mathcal{L}}{\partial z} = a - y$ already incorporates the sigmoid derivative cancellation. Multiplying by $a(1 - a)$ again over-attenuates gradients, especially near `0` or `1`.
+> **Example:** At $A = 0.01, Y = 1$, true $dZ = -0.99$, but `(A - Y) * A * (1 - A)` shrinks it to `-0.0098`, stalling recovery.
+
 **Q4.** You write a custom shallow network in NumPy where hidden layer 1 uses `tanh` activation ($A_1 = \tanh(Z_1)$) and you forget to multiply the incoming hidden gradient by $1 - A_1^2$ during backpropagation. Which symptom is most likely during training?
 
 * A) The loss drops to exact `0.0` on iteration 1 regardless of learning rate
@@ -30,12 +39,18 @@
 * C) `np.tanh` returns `NaN` for all inputs outside $[-1, 1]$
 * D) Bias gradients `db1` become identically zero
 
+> **Answer:** **B** — Backpropagation requires multiplying upstream error signals by the local derivative $\frac{d}{dz}\tanh(z) = 1 - \tanh^2(z) = 1 - a^2$. Dropping it distorts both gradient scale and direction.
+> **Example:** At $Z_1 = 3.0$, $A_1 \approx 0.995$ so $1 - A_1^2 \approx 0.01$; omitting $1 - A_1^2$ sends $100\times$ too much gradient to $W_1$.
+
 **Q5.** A trainer implements mini-batch gradient descent with batch size $B = 32$ and averages per-sample gradients inside each batch (`dW = (X_b.T @ dZ_b) / B`), then updates `W -= lr * dW`. They switch to full-batch gradient descent ($m = 1024$) and accidentally write `dW = X.T @ dZ` (forgetting `/ m`) while keeping `lr = 0.1`. What happens?
 
 * A) Effective step size scales up by $1024\times$ relative to the per-example average, making divergence or `NaN` much more likely
 * B) Effective step size shrinks by $1024\times$, causing training to stall
 * C) Nothing changes because `X.T @ dZ` already averages over $m$
 * D) `W` updates only once every $1024$ epochs
+
+> **Answer:** **A** — Omitting `/ m` makes the gradient roughly $m$ times larger than the mean gradient, so the same learning rate `lr` takes an $m\times$ larger step and easily overshoots into `NaN`.
+> **Example:** For $m = 1024$, `X.T @ dZ` is `1024x` larger than `(X.T @ dZ) / 1024`, so `lr = 0.1` acts like `lr = 102.4` and explodes.
 
 **Q6.** In PyTorch, you train a model across 50 epochs using `for x_batch, y_batch in loader:` and write:
 
@@ -55,12 +70,18 @@ Now suppose you instead move `optimizer.zero_grad()` to right **after** `optimiz
 * C) PyTorch automatically detaches all model parameters
 * D) `model(x_batch)` runs in evaluation mode
 
+> **Answer:** **A** — If `optimizer.zero_grad()` is placed after `optimizer.step()` and a batch skips `loss.backward()`, leftover `.grad` values can persist into subsequent steps/epochs. Clearing gradients right before `loss.backward()` (or right after `optimizer.step()` unconditionally on every step) prevents stale gradients.
+> **Example:** If batch 10 skips `loss.backward()` and `zero_grad()` ran after `step()` on batch 9, batch 9's `.grad` is still sitting there for epoch 2 batch 1.
+
 **Q7.** In TensorFlow, you wrap a training step inside `@tf.function` and pass a Python list `features_list` instead of a `tf.Tensor` on every call, while also creating a new `tf.Variable` inside the decorated function on each step. What happens?
 
 * A) TensorFlow compiles once and runs faster on every call without warnings
 * B) Creating a `tf.Variable` inside `@tf.function` raises a `ValueError` (variables must be created outside/once), and passing varying Python structures can trigger retracing
 * C) `tf.GradientTape` automatically converts Python lists into `float64` constants with zero overhead
 * D) It switches the model to eager mode permanently for the entire notebook
+
+> **Answer:** **B** — TensorFlow forbids creating new `tf.Variable` instances inside `@tf.function` on repeated executions, and passing changing Python structures/lists can cause retracing.
+> **Example:** Writing `w = tf.Variable(1.0)` inside `@tf.function` raises `ValueError: tf.function only supports singleton tf.Variables created on the first call`.
 
 **Q8.** You build a binary classifier in PyTorch ending with `nn.Linear(16, 1)` (no `Sigmoid` layer) and train with `nn.BCEWithLogitsLoss()`. Later, during inference, you pass raw model outputs `out = model(x_test)` directly into `(out >= 0.5).int()` without applying `torch.sigmoid(out)`. What goes wrong?
 
@@ -69,12 +90,18 @@ Now suppose you instead move `optimizer.zero_grad()` to right **after** `optimiz
 * C) `BCEWithLogitsLoss` retroactively applies `sigmoid` during evaluation
 * D) All predictions become `0` for negative weights
 
+> **Answer:** **A** — `BCEWithLogitsLoss` applies sigmoid internally during training, so the model outputs logits $z$, not probabilities. Since $\sigma(0) = 0.5$, the probability threshold `0.5` equals logit `0.0`, not `0.5`.
+> **Example:** For a logit `z = 0.2`, `sigmoid(0.2) = 0.55` (Pass), but `(z >= 0.5)` evaluates `0.2 >= 0.5` -> `False` (wrongly predicts Fail).
+
 **Q9.** You evaluate a trained PyTorch classifier containing `nn.Dropout(p=0.5)` and `nn.BatchNorm1d(32)` on the validation set. You wrap the loop in `with torch.no_grad():` and print validation accuracy, which looks surprisingly noisy across repeated runs on the exact same validation loader. Which line did you miss?
 
 * A) `model.eval()` — without it, `Dropout` still randomly zeroes half the activations and `BatchNorm1d` still uses batch statistics instead of running estimates
 * B) `optimizer.zero_grad()` — required before calling `model(x_val)`
 * C) `torch.inference_mode()` — `torch.no_grad()` leaves dropout enabled by design
 * D) `.double()` — `float32` causes random noise in `BatchNorm1d`
+
+> **Answer:** **A** — `with torch.no_grad()` disables gradient tracking (saving memory), while `model.eval()` switches layers like `Dropout` and `BatchNorm1d` from training mode to inference mode.
+> **Example:** Running `model(x_val)` twice in training mode gives `82%` then `79%` accuracy because `Dropout(0.5)` still drops random neurons each pass.
 
 **Q10.** During a training run, a colleague notices `loss` is `NaN` starting at epoch 3. They add `with np.errstate(all="ignore"):` (or suppress warnings in Python) and see the `NaN` values disappear from console logs, yet `model` weights still contain `NaN`. Why?
 
@@ -83,17 +110,5 @@ Now suppose you instead move `optimizer.zero_grad()` to right **after** `optimiz
 * C) Warnings are only emitted after weights are repaired
 * D) `NaN` values only occur when `shuffle=False` in a data loader
 
----
-
-### Answer Key & Explanations
-
-1. **A** — $X^T$ has shape $(10, 64)$ and $dz$ has shape $(64, 32)$, so `X.T @ dz` (or `np.dot(X.T, dz)`) produces shape $(10, 32)$, matching $W \in \mathbb{R}^{10 \times 32}$.
-2. **A** — `X` has shape $(m, d)$ and `dZ1` has shape $(m, h)$. The inner dimensions of `X @ dZ1` are $d$ and $m$; if $m = d$, `X @ dZ1` has shape $(m, h)$ instead of $(d, h)$ and runs without a shape error while computing the wrong product.
-3. **B** — With sigmoid + BCE, $\frac{\partial \mathcal{L}}{\partial z} = a - y$ already incorporates the sigmoid derivative cancellation. Multiplying by $a(1 - a)$ again over-attenuates gradients, especially near `0` or `1`.
-4. **B** — Backpropagation requires multiplying upstream error signals by the local derivative $\frac{d}{dz}\tanh(z) = 1 - \tanh^2(z) = 1 - a^2$. Dropping it distorts both gradient scale and direction.
-5. **A** — Omitting `/ m` makes the gradient roughly $m$ times larger than the mean gradient, so the same learning rate `lr` takes an $m\times$ larger step and easily overshoots into `NaN`.
-6. **A** — If `optimizer.zero_grad()` is placed after `optimizer.step()` and a batch skips `loss.backward()`, leftover `.grad` values can persist into subsequent steps/epochs. Clearing gradients right before `loss.backward()` (or right after `optimizer.step()` unconditionally on every step) prevents stale gradients.
-7. **B** — TensorFlow forbids creating new `tf.Variable` instances inside `@tf.function` on repeated executions, and passing changing Python structures/lists can cause retracing.
-8. **A** — `BCEWithLogitsLoss` applies sigmoid internally during training, so the model outputs logits $z$, not probabilities. Since $\sigma(0) = 0.5$, the probability threshold `0.5` equals logit `0.0`, not `0.5`.
-9. **A** — `with torch.no_grad()` disables gradient tracking (saving memory), while `model.eval()` switches layers like `Dropout` and `BatchNorm1d` from training mode to inference mode.
-10. **A** — Warning suppression only silences diagnostic messages; IEEE 754 `NaN` values still propagate through floating-point operations and parameter updates until addressed at the root cause (such as learning rate, scaling, or numerical stability).
+> **Answer:** **A** — Warning suppression only silences diagnostic messages; IEEE 754 `NaN` values still propagate through floating-point operations and parameter updates until addressed at the root cause (such as learning rate, scaling, or numerical stability).
+> **Example:** Wrapping diverging updates in `with np.errstate(all='ignore'):` hides `RuntimeWarning: invalid value`, but `weights` still turn into `[nan, nan]`.

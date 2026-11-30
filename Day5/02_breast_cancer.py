@@ -8,6 +8,13 @@ Steps covered:
 3. Clean missing values and standardize features using ONLY training statistics.
 4. Build a shallow PyTorch neural network (nn.Module) and train with mini-batches.
 5. Evaluate on the held-out Test set and run predictions on sample patients.
+
+PyTorch vs. TensorFlow/Keras Key Differences (see 02_breast_cancer_tf.py):
+- Model      : Subclass `nn.Module` (`forward`) vs. `tf.keras.Sequential`
+- Data batch : Explicit `TensorDataset` + `DataLoader` vs. `model.fit(..., batch_size=32)`
+- Training   : Manual 5-step loop (`zero_grad`, forward, loss, `backward`, `step`) vs. `compile` + `fit`
+- Loss/Logits: `nn.BCEWithLogitsLoss()` vs. `tf.keras.losses.BinaryCrossentropy(from_logits=True)`
+- Inference  : `model.eval()` + `with torch.no_grad():` vs. `model.predict(..., verbose=0)`
 """
 
 import numpy as np
