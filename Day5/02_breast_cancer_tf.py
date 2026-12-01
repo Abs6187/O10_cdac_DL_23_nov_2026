@@ -211,3 +211,27 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# Actual Output (captured by running this script: TensorFlow 2.21.0, CPU, Windows):
+# TensorFlow version: 2.21.0 | GPUs: 0
+#
+# Initial shape: (569, 6) | Missing values before cleaning:
+# mean radius     4
+# mean texture    4
+# dtype: int64
+# Split shapes -> Train: (341, 5), Val: (114, 5), Test: (114, 5)
+#
+# --- Training TensorFlow/Keras Model ---
+# Epoch  1/60 | Train Loss: 0.5502 | Val Loss: 0.3942 | Val Acc: 87.72%
+# Epoch 15/60 | Train Loss: 0.1211 | Val Loss: 0.1127 | Val Acc: 95.61%
+# Epoch 30/60 | Train Loss: 0.1157 | Val Loss: 0.1110 | Val Acc: 95.61%
+# Epoch 45/60 | Train Loss: 0.1136 | Val Loss: 0.1131 | Val Acc: 95.61%
+# Epoch 60/60 | Train Loss: 0.1119 | Val Loss: 0.1171 | Val Acc: 95.61%
+#
+# Held-out Test Accuracy: 86.84%
+#
+# --- Predictions on New Sample Records ---
+# Sample 1: p(Benign)=0.9810 -> Benign (1) | [mean radius=12.5, mean texture=18.0, mean perimeter=80.0, mean area=480.0, mean smoothness=0.0949999988079071]
+# Sample 2: p(Benign)=0.0000 -> Malignant (0) | [mean radius=19.799999237060547, mean texture=23.5, mean perimeter=130.0, mean area=1200.0, mean smoothness=0.11500000208616257]
+# Sample 3: p(Benign)=0.9598 -> Benign (1) | [mean radius=14.0, mean texture=16.5, mean perimeter=90.0, mean area=600.0, mean smoothness=0.09799999743700027]
