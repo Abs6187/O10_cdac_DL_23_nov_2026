@@ -52,19 +52,40 @@ X = tf.constant(rows, dtype=tf.float32)
 Y = tf.constant(labels, dtype=tf.float32)
 
 # TODO 1: Standardize X using mean and std along axis=0 (keepdims=True)
-mean = None
-std = None
-X_scaled = None
+# keepdims=True keeps shape (1, 2) so broadcasting scales each feature column independently.
+mean = tf.reduce_mean(X, axis=0, keepdims=True)
+std = tf.math.reduce_std(X, axis=0, keepdims=True) + 1e-8
+X_scaled = (X - mean) / std
 
 # TODO 2: Define a shallow neural network (input shape (2,), 8 hidden units, 1 output logit)
-model = None
+# Output layer has activation=None because BinaryCrossentropy(from_logits=True) expects raw logits.
+model = keras.Sequential(
+    [
+        layers.Input(shape=(2,)),
+        layers.Dense(8, activation="relu"),
+        layers.Dense(1, activation=None),
+    ]
+)
 
 # TODO 3: Compile with BinaryCrossentropy(from_logits=True), an optimizer, and binary accuracy
 # Hint: use tf.keras.metrics.BinaryAccuracy(threshold=0.0) when model outputs raw logits
+# (since logit >= 0.0 is equivalent to sigmoid(logit) >= 0.5).
+model.compile(
+    optimizer=keras.optimizers.Adam(learning_rate=0.05),
+    loss=keras.losses.BinaryCrossentropy(from_logits=True),
+    metrics=[tf.keras.metrics.BinaryAccuracy(threshold=0.0, name="accuracy")],
+)
 
 epochs = 400
 # TODO 4: Train the model on X_scaled and Y (e.g., model.fit(...) or a custom tf.GradientTape loop)
 # and print loss/accuracy every 100 epochs (plus epoch 1).
+class PeriodicLogger(keras.callbacks.Callback):
+    def on_epoch_end(self, epoch, logs=None):
+        ep = epoch + 1
+        if ep == 1 or ep % 100 == 0:
+            print(f"Epoch {ep:3d} | Loss: {logs['loss']:.4f} | Train Acc: {logs['accuracy'] * 100:.1f}%")
+
+model.fit(X_scaled, Y, epochs=epochs, batch_size=len(rows), verbose=0, callbacks=[PeriodicLogger()])
 
 # Unseen test records: [monthly_spend_inr, support_tickets]
 new_customers = tf.constant(
@@ -77,3 +98,10 @@ new_customers = tf.constant(
 
 # TODO 5: Scale `new_customers` using training `mean` and `std`, compute raw logits,
 # convert to probabilities via `tf.nn.sigmoid(logits)`, threshold at 0.5, and print results.
+new_scaled = (new_customers - mean) / std
+test_logits = model(new_scaled, training=False)
+test_probs = tf.nn.sigmoid(test_logits)
+for row, prob in zip(new_customers.numpy(), test_probs.numpy().ravel()):
+    label = "Churned" if prob >= 0.5 else "Retained"
+    print(f"Customer {row.tolist()} -> P(Churn)={prob:.4f} -> {label}")
+

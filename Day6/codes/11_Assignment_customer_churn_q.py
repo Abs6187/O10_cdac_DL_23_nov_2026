@@ -50,9 +50,10 @@ X = torch.tensor(rows, dtype=torch.float32)
 Y = torch.tensor(labels, dtype=torch.float32)
 
 # TODO 1: Standardize X using mean and std along dim=0 (keepdim=True)
-mean = None
-std = None
-X_scaled = None
+# keepdim=True preserves shape (1, 2) so broadcasting subtracts/divides column-wise cleanly.
+mean = X.mean(dim=0, keepdim=True)
+std = X.std(dim=0, keepdim=True) + 1e-8  # small epsilon guards against division by zero
+X_scaled = (X - mean) / std
 
 
 class ShallowNet(nn.Module):
@@ -61,23 +62,34 @@ class ShallowNet(nn.Module):
     def __init__(self, input_dim=2, hidden_dim=8):
         super().__init__()
         # TODO 2: Define hidden linear layer, hidden activation, and output linear layer
-        pass
+        # Hidden layer learns non-linear feature combinations; output layer emits 1 raw logit.
+        self.fc1 = nn.Linear(input_dim, hidden_dim)
+        self.act = nn.ReLU()
+        self.fc2 = nn.Linear(hidden_dim, 1)
 
     def forward(self, x):
         # TODO 3: Compute hidden activation and return raw output logits (shape: batch_size x 1)
-        pass
+        # Do NOT apply torch.sigmoid here because BCEWithLogitsLoss applies log-sigmoid internally.
+        h = self.act(self.fc1(x))
+        return self.fc2(h)
 
 
 model = ShallowNet(input_dim=2, hidden_dim=8)
 
 # TODO 4: Choose BCEWithLogitsLoss and an optimizer (e.g., SGD or Adam)
-criterion = None
-optimizer = None
+# BCEWithLogitsLoss combines Sigmoid + Binary Cross-Entropy in one numerically stable step.
+criterion = nn.BCEWithLogitsLoss()
+optimizer = torch.optim.Adam(model.parameters(), lr=0.05)
 
 epochs = 400
 for epoch in range(1, epochs + 1):
     # TODO 5: Implement zero_grad -> forward -> loss -> backward -> step
-    pass
+    model.train()
+    optimizer.zero_grad()          # Clear gradients from the previous step
+    logits = model(X_scaled)       # Forward pass -> raw logits
+    loss = criterion(logits, Y)    # Compute BCE loss against binary targets
+    loss.backward()                # Backpropagate gradients via autograd
+    optimizer.step()               # Update weights and biases
 
     if epoch % 100 == 0 or epoch == 1:
         with torch.no_grad():
@@ -99,3 +111,12 @@ new_customers = torch.tensor(
 
 # TODO 6: Scale `new_customers` using training `mean` and `std`, run inference in eval/no_grad
 # mode, convert logits to probabilities with torch.sigmoid(), and print Churned/Retained predictions.
+model.eval()  # Switch to evaluation mode
+with torch.no_grad():  # Disable gradient tracking during inference
+    new_scaled = (new_customers - mean) / std
+    test_logits = model(new_scaled)
+    test_probs = torch.sigmoid(test_logits)
+    for row, prob in zip(new_customers, test_probs):
+        p = prob.item()
+        label = "Churned" if p >= 0.5 else "Retained"
+        print(f"Customer {row.tolist()} -> P(Churn)={p:.4f} -> {label}")
