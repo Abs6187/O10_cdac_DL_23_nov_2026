@@ -109,6 +109,13 @@
 
 * **Why Biases ($b^{[l]}$) Are Left Unregularized:**
     -  Bias terms control baseline offsets/intercepts rather than feature interaction slopes; regularizing biases rarely reduces variance and can introduce unnecessary underfitting.
+    - **Literal Easy Meaning:**
+      - Think of a line $z = w \cdot x + b$:
+        - **Weight ($w$) = Tilt / Steepness:** Big weights let a curve bend sharply and wiggle around every noisy point (**overfitting**). Shrinking $w$ smooths the curve.
+        - **Bias ($b$) = Left/Right Shift (Starting Point):** Bias only slides the curve to the right spot without changing how wiggly it is.
+      - **Everyday Example:** If you need at least **7 hours of sleep** to feel alert ($x = 7$ is the tipping point), the bias $b$ shifts the decision boundary from `0` over to `7`. If you penalize $b$ toward `0`, you force the boundary back toward `0`—so the model starts predicting "Alert" even at 1 hour of sleep (**underfitting**), without making the curve any simpler!
+
+    ![Why Biases Are Not Regularized](bias_vs_weight_regularization.png)
 
 ---
 
